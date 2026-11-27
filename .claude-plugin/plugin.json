@@ -1,0 +1,7 @@
+{
+  "name": "video-memory",
+  "description": "Save the transcript of a YouTube, Instagram or Facebook video and turn it into a structured note.",
+  "author": { "name": "estebanG2003" },
+  "homepage": "https://github.com/estebanG2003/video-memory",
+  "license": "MIT"
+}
