@@ -20,7 +20,7 @@ Setup asks one question (where to save things), then installs what it needs and 
 - "Make notes from <link>": saves the transcript and writes a note.
 - Then ask anything about the video.
 
-To ask across **all** your saved videos at once ("what do my videos say about pricing?"), add the [file-search](https://github.com/estebanG2003/file-search) plugin, give it this plugin's folder, and use `/file-search:ask`. It answers from every video and lists which ones it used.
+To ask across **all** your saved videos at once ("what do my videos say about pricing?"), add the [library](https://github.com/estebanG2003/library) plugin, give it this plugin's folder, and use `/library:ask`. It answers from every video and lists which ones it used.
 
 ## What it does on your computer
 
