@@ -91,9 +91,10 @@ def main(argv: list[str]) -> int:
         if platform == "youtube":
             vid = vm_config.youtube_id(url)
             out = folder / f"youtube-{vid}.txt"
-            if out.exists():
-                print(f"EXISTS: {out}")
-                return 0
+            for have in (out, folder / f"{vid}.txt"):  # bare <id>.txt: a folder shared with other transcript tools
+                if have.exists():
+                    print(f"EXISTS: {have}")
+                    return 0
             text, method = youtube.fetch(vid)
             title, channel = youtube.oembed(vid)
             meta |= {"title": title, "channel": channel, "method": method}

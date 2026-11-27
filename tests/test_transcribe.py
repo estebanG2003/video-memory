@@ -36,6 +36,15 @@ def test_existing_youtube_transcript_is_not_refetched(monkeypatch, capsys, tmp_p
     assert "EXISTS:" in capsys.readouterr().out
 
 
+def test_bare_id_transcript_counts_as_existing(monkeypatch, capsys, tmp_path):
+    monkeypatch.setattr(vm_config, "load", lambda path=None: {"folder": str(tmp_path), "gpu": False})
+    (tmp_path / "transcripts").mkdir()
+    (tmp_path / "transcripts" / "jNQXAC9IVRw.txt").write_text("x", encoding="utf-8")
+    monkeypatch.setattr(transcribe.youtube, "fetch", lambda vid: pytest.fail("refetched"))
+    assert transcribe.main(["https://youtu.be/jNQXAC9IVRw"]) == 0
+    assert "jNQXAC9IVRw.txt" in capsys.readouterr().out
+
+
 def test_blocked_retries_once_then_raises(monkeypatch):
     calls, sleeps = [], []
 
