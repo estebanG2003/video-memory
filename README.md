@@ -20,6 +20,8 @@ Setup asks one question (where to save things), then installs what it needs and 
 - "Make notes from <link>": saves the transcript and writes a note.
 - Then ask anything about the video.
 
+To ask across **all** your saved videos at once ("what do my videos say about pricing?"), add the [file-search](https://github.com/estebanG2003/file-search) plugin and give it this plugin's folder. It answers from every video and lists which ones it used.
+
 ## What it does on your computer
 
 - For Instagram and Facebook, it downloads the video's audio while logged out. For YouTube, it reads the transcript YouTube already has. It never uses your accounts.
