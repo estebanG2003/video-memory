@@ -28,7 +28,9 @@ import transcribe
 import vm_config
 import youtube
 
-SECONDS_PER_VIDEO = 14  # measured ~13.6 s per video in an earlier 208-video run, before the gap
+# Fetch time alone, gap excluded. Calibrated 2026-12-08 on a 60-video run: 14.46 s between saves inside a
+# batch with a 10 s gap; predicted 1730 s vs 1731 s actual. Assumes no rate-limit pauses.
+SECONDS_PER_VIDEO = 4.5
 _CHANNEL = re.compile(
     r"^(?:https?://(?:www\.|m\.)?youtube\.com/)?"
     r"(@[A-Za-z0-9._-]{3,30}|channel/UC[A-Za-z0-9_-]{22}|c/[A-Za-z0-9._-]+|user/[A-Za-z0-9._-]+)"
@@ -133,8 +135,9 @@ class Worker:
 
     def eta_seconds(self) -> int:
         left = len(self.queue) - self.i
-        per = (sum(self._times) / len(self._times) if len(self._times) >= 3 else SECONDS_PER_VIDEO) + self.gap
-        return int(left * per + max(left - 1, 0) // self.batch * self.rest)
+        fetch = sum(self._times) / len(self._times) if len(self._times) >= 3 else SECONDS_PER_VIDEO
+        batches = -(-left // self.batch)  # the last video of a batch goes straight into the rest, no gap
+        return int(left * fetch + (left - batches) * self.gap + max(batches - 1, 0) * self.rest)
 
     def _hold(self):
         if self.pause_ev.is_set():

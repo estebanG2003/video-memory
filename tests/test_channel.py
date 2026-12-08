@@ -170,7 +170,8 @@ def test_stop_between_videos(tmp_path):
     assert w.status == "Stopped"
 
 
-def test_eta(tmp_path):
-    w, _, _ = make(tmp_path, [f"v{n}" for n in range(30)], ok, boom)
+def test_eta_matches_the_calibration_run(tmp_path):
+    # 2026-12-08: 60 videos, batch 15, gap 10, rest 300 took 1731 s with no rate-limit pauses
+    w, _, _ = make(tmp_path, [f"v{n}" for n in range(60)], ok, boom)
     w.gap, w.rest = 10, 300
-    assert w.eta_seconds() == 30 * (14 + 10) + 1 * 300  # 30 left, one rest between two batches
+    assert abs(w.eta_seconds() - 1731) <= 30
