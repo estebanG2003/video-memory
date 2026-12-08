@@ -219,7 +219,6 @@ class Worker:
                             result, text, method, raised = self._one(page, v["id"], streak < 3)
                         except youtube.Blocked:
                             blocked = True
-                            self._slow_down("rate-limit page")
                             break
                         if streak < 3:  # once switched to clicking, stay switched for this batch
                             streak = streak + 1 if raised else 0
@@ -231,6 +230,10 @@ class Worker:
                         if self.i < end and self.stop_ev.wait(self.gap):
                             break
                 if blocked:
+                    if self.fast:  # fast mode is an experiment: a hard block is the result, don't wait it out
+                        self.log(f"{datetime.now():%Y-%m-%d %H:%M:%S} hard block at video {self.i + 1}, stopping")
+                        self.status = "Stopped: rate limit, resume later"
+                        return
                     if not self._probe():
                         break
                     continue
@@ -319,6 +322,8 @@ class Window:
             text = f"Done: {c['saved']} saved, {c['no_transcript']} had no transcript"
             text += f", {c['failed']} failed" if c["failed"] else ""
             colors = ("#e3f4e8", "#1d6b38")
+        elif status.startswith("Stopped: rate"):
+            text, colors = status, ("#fdf0d5", "#8a5a00")
         elif status.startswith("Paused: YouTube"):
             text, colors = f"{status} · retry {time.strftime('%H:%M', time.localtime(w.retry_at))}", ("#fdf0d5", "#8a5a00")
         elif status == "Resting":

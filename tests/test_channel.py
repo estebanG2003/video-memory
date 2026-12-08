@@ -188,17 +188,15 @@ def test_fast_pacing_slows_down_for_good_after_three_panel_failures(tmp_path):
     assert not w.fast
 
 
-def test_fast_pacing_slows_down_on_rate_limit(tmp_path):
-    hits = {"n": 0}
-
+def test_fast_pacing_stops_on_a_hard_block(tmp_path):
     def browser(page, vid):
-        if vid == "b" and not hits["n"]:
-            hits["n"] = 1
+        if vid == "b":
             raise youtube.Blocked("sorry")
         return ok(page, vid)
 
     w, _, lines = make(tmp_path, ["a", "b", "c"], browser, boom)
-    w.fast, w._safe, w.gap, w.rest = True, (0, 0), 3, 0
+    w.fast, w._safe, w.gap, w.rest = True, (0, 0), 0, 0
     w.run()
-    assert not w.fast and w.state["results"] == {"a": "saved", "b": "saved", "c": "saved"}
-    assert any("rate-limit page" in l for l in lines)
+    assert w.state["results"] == {"a": "saved"}  # b is not marked failed, so a resume retries it
+    assert w.status == "Stopped: rate limit, resume later"
+    assert any("hard block at video 2" in l for l in lines)
