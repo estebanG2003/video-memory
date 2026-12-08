@@ -6,6 +6,7 @@ Order (measured on Windows 2026-11-26, byte-identical output):
   3. captions: youtube-transcript-api (often IP-blocked on servers, fine at home)
 """
 import base64
+import contextlib
 import json
 import re
 import time
@@ -154,29 +155,38 @@ def _via_captions(vid: str) -> str:
     return to_prose([s.text for s in transcript.fetch()])
 
 
-def fetch(vid: str) -> tuple[str, str]:
+METHODS = {"browser": _via_panel, "fallback": _via_click}
+
+
+@contextlib.contextmanager
+def session():
+    """One fresh headless browser page; several videos can be fetched through it."""
     from playwright.sync_api import sync_playwright
 
+    with sync_playwright() as p:
+        browser = p.chromium.launch(headless=True)  # fresh in-memory profile, never a real one
+        try:
+            ctx = browser.new_context(user_agent=UA, locale="en-US", viewport={"width": 1280, "height": 900})
+            ctx.route(re.compile(r"\.(png|jpg|jpeg|webp|gif|woff2?)(\?|$)"), lambda r: r.abort())
+            yield ctx.new_page()
+        finally:
+            browser.close()
+
+
+def fetch(vid: str) -> tuple[str, str]:
     errors = []
     try:
-        with sync_playwright() as p:
-            browser = p.chromium.launch(headless=True)  # fresh in-memory profile, never a real one
-            try:
-                ctx = browser.new_context(user_agent=UA, locale="en-US", viewport={"width": 1280, "height": 900})
-                ctx.route(re.compile(r"\.(png|jpg|jpeg|webp|gif|woff2?)(\?|$)"), lambda r: r.abort())
-                page = ctx.new_page()
-                for method, fn in (("browser", _via_panel), ("fallback", _via_click)):
-                    try:
-                        text = fn(page, vid)
-                        if text:
-                            return text, method
-                        errors.append(f"{method}: empty")
-                    except Blocked:
-                        raise
-                    except Exception as e:
-                        errors.append(f"{method}: {str(e).splitlines()[0] if str(e) else type(e).__name__}")
-            finally:
-                browser.close()
+        with session() as page:
+            for method, fn in METHODS.items():
+                try:
+                    text = fn(page, vid)
+                    if text:
+                        return text, method
+                    errors.append(f"{method}: empty")
+                except Blocked:
+                    raise
+                except Exception as e:
+                    errors.append(f"{method}: {str(e).splitlines()[0] if str(e) else type(e).__name__}")
     except Blocked:
         raise
     except Exception as e:  # Chromium missing or failed to launch: the captions route may still work
