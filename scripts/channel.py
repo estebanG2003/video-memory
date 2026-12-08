@@ -376,7 +376,13 @@ def worker_main(state_path: Path) -> int:
         log(f"{datetime.now():%Y-%m-%d %H:%M:%S} start: {len(w.queue)} to fetch")
         import ctypes
         ctypes.windll.kernel32.SetThreadExecutionState(0x80000000 | 0x00000001)  # keep the computer awake
-        t = threading.Thread(target=w.run, daemon=True)
+        def run():
+            try:
+                w.run()
+            finally:
+                lock.close()  # a finished window left open must not block a new run for this creator
+
+        t = threading.Thread(target=run, daemon=True)
         t.start()
         Window(w, t).root.mainloop()
         t.join(timeout=60)

@@ -18,6 +18,7 @@ Setup asks one question (where to save things), then installs what it needs and 
 
 - "Save the transcript of <link>": saves the transcript.
 - "Make notes from <link>": saves the transcript and writes a note.
+- "Save the last 2 years of <YouTube channel>" (or "the last 150 videos"): saves every transcript in the channel's Videos tab, with a small window showing progress. It runs on its own and can take a few hours, because YouTube limits how fast you can go.
 - Then ask anything about the video.
 
 To ask across **all** your saved videos at once ("what do my videos say about pricing?"), add the [library](https://github.com/estebanG2003/library) plugin, give it this plugin's folder, and use `/library:ask`. It answers from every video and lists which ones it used.
@@ -27,6 +28,12 @@ To ask across **all** your saved videos at once ("what do my videos say about pr
 - For Instagram and Facebook, it downloads the video's audio while logged out. For YouTube, it reads the transcript YouTube already has. It never uses your accounts.
 - Speech-to-text runs on your computer, on the graphics card if there's an NVIDIA one, otherwise on the processor.
 - Everything is saved in the folder you choose. Nothing is uploaded anywhere except your conversation with Claude.
+
+## Personal use only
+
+This plugin is for saving videos to your own notes. Don't republish the transcripts or use them commercially without the creator's permission.
+
+YouTube's Terms of Service don't allow automated access or downloading without its permission. Each site's terms are yours to follow. If a site rate-limits you, the plugin stops and tells you. Wait it out.
 
 ## Requirements
 
