@@ -175,3 +175,30 @@ def test_eta_matches_the_calibration_run(tmp_path):
     w, _, _ = make(tmp_path, [f"v{n}" for n in range(60)], ok, boom)
     w.gap, w.rest = 10, 300
     assert abs(w.eta_seconds() - 1731) <= 30
+
+
+def test_fast_pacing_slows_down_for_good_after_three_panel_failures(tmp_path):
+    w, _, lines = make(tmp_path, [f"v{n}" for n in range(6)], boom, ok)
+    w.fast, w._safe, w.gap, w.rest = True, (10, 300), 3, 0
+    waits = []
+    w.stop_ev.wait = lambda s: waits.append(s) or False
+    w.run()
+    assert waits == [3, 3, 10, 10, 10]  # gaps after v0,v1 fast; from the 3rd failure on, safe
+    assert any("slowing down after video 3" in l for l in lines)
+    assert not w.fast
+
+
+def test_fast_pacing_slows_down_on_rate_limit(tmp_path):
+    hits = {"n": 0}
+
+    def browser(page, vid):
+        if vid == "b" and not hits["n"]:
+            hits["n"] = 1
+            raise youtube.Blocked("sorry")
+        return ok(page, vid)
+
+    w, _, lines = make(tmp_path, ["a", "b", "c"], browser, boom)
+    w.fast, w._safe, w.gap, w.rest = True, (0, 0), 3, 0
+    w.run()
+    assert not w.fast and w.state["results"] == {"a": "saved", "b": "saved", "c": "saved"}
+    assert any("rate-limit page" in l for l in lines)

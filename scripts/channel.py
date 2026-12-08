@@ -31,6 +31,7 @@ import youtube
 # Fetch time alone, gap excluded. Calibrated 2026-12-08 on a 60-video run: 14.46 s between saves inside a
 # batch with a 10 s gap; predicted 1730 s vs 1731 s actual. Assumes no rate-limit pauses.
 SECONDS_PER_VIDEO = 4.5
+FAST_GAP = 3  # --fast: seconds between videos until the first warning; untested against YouTube's limit
 _CHANNEL = re.compile(
     r"^(?:https?://(?:www\.|m\.)?youtube\.com/)?"
     r"(@[A-Za-z0-9._-]{3,30}|channel/UC[A-Za-z0-9_-]{22}|c/[A-Za-z0-9._-]+|user/[A-Za-z0-9._-]+)"
@@ -107,10 +108,14 @@ def todo(state: dict, folder: Path) -> list[dict]:
 
 class Worker:
     def __init__(self, state_path, state, folder, open_session, methods,
-                 batch=15, gap=10, rest=300, probe=300, log=None):
+                 batch=15, gap=10, rest=300, probe=300, log=None, fast=False):
         self.state_path, self.state, self.folder = Path(state_path), state, Path(folder)
         self.open_session, self.methods = open_session, methods
         self.batch, self.gap, self.rest, self.probe = batch, gap, rest, probe
+        # fast: short gaps and no rests until YouTube's first warning, then the safe pacing for good
+        self.fast, self._safe = fast, (gap, rest)
+        if fast:
+            self.gap, self.rest = min(gap, FAST_GAP), 0
         self.log = log or (lambda line: None)
         self.on_status = lambda s: None
         self.stop_ev, self.pause_ev = threading.Event(), threading.Event()
@@ -175,6 +180,11 @@ class Worker:
         write_json(self.state_path, self.state)
         self.log(f"{datetime.now():%Y-%m-%d %H:%M:%S} {vid} {result} {method or text}")
 
+    def _slow_down(self, why: str):
+        if self.fast:
+            self.fast, (self.gap, self.rest) = False, self._safe
+            self.log(f"{datetime.now():%Y-%m-%d %H:%M:%S} slowing down after video {self.i + 1}: {why}")
+
     def _probe(self) -> bool:
         """Blocked: retry the same video every `probe` seconds. False if stopped first."""
         self.status = "Paused: YouTube rate limit"
@@ -209,9 +219,12 @@ class Worker:
                             result, text, method, raised = self._one(page, v["id"], streak < 3)
                         except youtube.Blocked:
                             blocked = True
+                            self._slow_down("rate-limit page")
                             break
                         if streak < 3:  # once switched to clicking, stay switched for this batch
                             streak = streak + 1 if raised else 0
+                            if streak == 3:
+                                self._slow_down("3 fast-method failures in a row")
                         self._record(v, result, text, method)
                         self._times.append(time.monotonic() - t0)
                         self.i += 1
@@ -375,7 +388,8 @@ def worker_main(state_path: Path) -> int:
         if not lock:
             return 0
         state = json.loads(state_path.read_text(encoding="utf-8"))
-        w = Worker(state_path, state, state_path.parent, youtube.session, youtube.METHODS, log=log)
+        w = Worker(state_path, state, state_path.parent, youtube.session, youtube.METHODS, log=log,
+                   fast=state.get("pace") == "fast")
         log(f"{datetime.now():%Y-%m-%d %H:%M:%S} start: {len(w.queue)} to fetch")
         import ctypes
         ctypes.windll.kernel32.SetThreadExecutionState(0x80000000 | 0x00000001)  # keep the computer awake
@@ -401,6 +415,7 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--since")
     ap.add_argument("--count", type=int)
     ap.add_argument("--worker")
+    ap.add_argument("--fast", action="store_true")  # experimental pacing; the skill never passes it
     try:
         a = ap.parse_args(argv)
     except SystemExit:
@@ -463,7 +478,8 @@ def main(argv: list[str]) -> int:
             return 0
 
     old = json.loads(state_path.read_text(encoding="utf-8")) if state_path.exists() else {}
-    state = {"channel": name, "key": key, "range": rng, "videos": entries, "results": old.get("results", {})}
+    state = {"channel": name, "key": key, "range": rng, "videos": entries, "results": old.get("results", {}),
+             "pace": "fast" if a.fast else "safe"}
     left = todo(state, folder)
     write_json(state_path, state)
     if not left:
@@ -474,7 +490,7 @@ def main(argv: list[str]) -> int:
     except OSError as e:
         print(f"FAILED: could not start the download window ({e})")
         return 1
-    w = Worker(state_path, state, folder, None, None)
+    w = Worker(state_path, state, folder, None, None, fast=a.fast)
     eta = fmt_eta(w.eta_seconds())
     done = len(entries) - len(left)
     if done:
