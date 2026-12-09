@@ -1,6 +1,6 @@
 # video-memory
 
-Paste a video link into Claude and get its transcript saved to a folder, plus a structured note if you want one. Works with YouTube videos, YouTube Shorts, Instagram reels and Facebook videos and reels.
+Paste a video link into Claude and get its transcript saved to a folder, plus a structured note if you want one. Then ask questions across every video you saved. Works with YouTube videos, YouTube Shorts, Instagram reels and Facebook videos and reels.
 
 ## Install
 
@@ -20,14 +20,13 @@ Setup asks one question (where to save things), then installs what it needs and 
 - "Make notes from <link>": saves the transcript and writes a note.
 - "Save the last 2 years of <YouTube channel>" (or "the last 150 videos"): saves every transcript in the channel's Videos tab, with a small window showing progress. It runs on its own: about an hour per 500 videos, longer if YouTube asks it to slow down. Ask for "the next 100" to get only videos you don't have yet, "only videos over 3 minutes" to skip short clips, or "skip re-uploads" to set aside clips of material you already have.
 - Then ask anything about the video.
-
-To ask across **all** your saved videos at once ("what do my videos say about pricing?"), add the [library](https://github.com/estebanG2003/library) plugin, give it this plugin's folder, and use `/library:ask`. It answers from every video and lists which ones it used.
+- "/video-memory:ask what do my videos say about pricing?" asks across **all** your saved videos at once. It answers in one voice, says who said what, and lists the videos it used. The first time, it reads your folder, which can take a few minutes for thousands of videos. Ask it to "also search <folder>" to include other transcripts you already have. If those don't say who's speaking, put a `file-search-sources.json` file in their folder, like `{"talk-01.txt": {"who": "Ana Ruiz", "title": "Pricing talk", "url": "https://youtu.be/abc"}}`.
 
 ## What it does on your computer
 
 - For Instagram and Facebook, it downloads the video's audio while logged out. For YouTube, it reads the transcript YouTube already has. It never uses your accounts.
 - Speech-to-text runs on your computer, on the graphics card if there's an NVIDIA one, otherwise on the processor.
-- Everything is saved in the folder you choose. Nothing is uploaded anywhere except your conversation with Claude.
+- Everything is saved in the folder you choose. The search index for asking questions stays in a `.video-memory` folder in your user folder. Nothing is uploaded anywhere except your conversation with Claude.
 
 ## Personal use only
 
