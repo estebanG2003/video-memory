@@ -18,7 +18,7 @@ Setup asks one question (where to save things), then installs what it needs and 
 
 - "Save the transcript of <link>": saves the transcript.
 - "Make notes from <link>": saves the transcript and writes a note.
-- "Save the last 2 years of <YouTube channel>" (or "the last 150 videos"): saves every transcript in the channel's Videos tab, with a small window showing progress. It runs on its own and can take a few hours, because YouTube limits how fast you can go.
+- "Save the last 2 years of <YouTube channel>" (or "the last 150 videos"): saves every transcript in the channel's Videos tab, with a small window showing progress. It runs on its own: about an hour per 500 videos, longer if YouTube asks it to slow down. Ask for "the next 100" to get only videos you don't have yet, "only videos over 3 minutes" to skip short clips, or "skip re-uploads" to set aside clips of material you already have.
 - Then ask anything about the video.
 
 To ask across **all** your saved videos at once ("what do my videos say about pricing?"), add the [library](https://github.com/estebanG2003/library) plugin, give it this plugin's folder, and use `/library:ask`. It answers from every video and lists which ones it used.
