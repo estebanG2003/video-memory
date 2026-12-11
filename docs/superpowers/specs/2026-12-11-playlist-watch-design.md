@@ -24,7 +24,7 @@
 
 ## Out of scope
 - Notes, desktop pop-ups, removing videos from the playlist (needs login), other machines (the task is per computer).
-- The older Youtube Notes Bridge cache is not checked (3 of its 428 transcripts aren't already in the folder).
+- Transcript caches kept by other tools outside the folder are not checked.
 
 ## Tests
 - Unit: link parsing, the pick-new rule (saved / re-cut / failed 3 times skipped), sweep stop on blocked and fail counting with fakes, launcher path resolution, task XML.
