@@ -49,6 +49,15 @@ def youtube_id(url: str) -> str:
     return m.group(1)
 
 
+def saved_youtube(folder: Path, vid: str) -> Path | None:
+    """The saved transcript of a YouTube video, if any: ours, a bare <id>.txt from another transcript tool sharing
+    the folder, or one a channel run set aside as a re-upload (recuts/)."""
+    for p in (folder / f"youtube-{vid}.txt", folder / f"{vid}.txt", folder / "recuts" / f"youtube-{vid}.txt"):
+        if p.exists():
+            return p
+    return None
+
+
 def uv_exe() -> str:
     """uv's own installer puts it in ~/.local/bin, which a running shell may not have on PATH yet."""
     return shutil.which("uv") or str(Path.home() / ".local" / "bin" / "uv.exe")

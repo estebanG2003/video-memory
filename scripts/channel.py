@@ -69,7 +69,8 @@ def parse_channel(arg: str) -> tuple[str, str]:
     return f"https://www.youtube.com/{path}/videos", path.lstrip("@").split("/")[-1]
 
 
-def list_videos(tab_url: str, wanted=None, n: int | None = None) -> tuple[str, list[dict]]:
+def list_videos(tab_url: str, wanted=None, n: int | None = None,
+                name=("channel", "uploader", "title")) -> tuple[str, list[dict]]:
     """-> (channel name, [{id, title, duration}] newest first). Uses the listing endpoint, not the watch pages.
     It streams page by page and stops once `n` entries pass `wanted(entry)` (all entries if n is None): the full
     listing of a 4,000-video channel takes about a minute, 250 entries about 7 s."""
@@ -85,7 +86,7 @@ def list_videos(tab_url: str, wanted=None, n: int | None = None) -> tuple[str, l
             hits += bool(wanted is None or wanted(entries[-1]))
             if n is not None and hits >= n:
                 break
-    return info.get("channel") or info.get("uploader") or info.get("title") or "unknown", entries
+    return next((info[k] for k in name if info.get(k)), "unknown"), entries
 
 
 def is_long(e: dict, min_minutes: float | None) -> bool:
@@ -161,15 +162,16 @@ def write_json(path: Path, data: dict) -> None:
 
 
 def on_disk(folder: Path, vid: str) -> bool:
-    return (folder / f"youtube-{vid}.txt").exists() or (folder / f"{vid}.txt").exists()
+    return vm_config.saved_youtube(folder, vid) is not None
 
 
 def todo(state: dict, folder: Path) -> list[dict]:
     """Videos still to fetch. Ones already on disk (from any run or the single-video skill) count as saved."""
     results, left = state["results"], []
     for v in state["videos"]:
-        if on_disk(folder, v["id"]):
-            results[v["id"]] = "saved"
+        have = vm_config.saved_youtube(folder, v["id"])
+        if have:
+            results[v["id"]] = "recut" if have.parent.name == "recuts" else "saved"
         elif results.get(v["id"]) not in ("saved", "no_transcript", "recut"):
             left.append(v)  # "failed" gets one more try per run
     return left

@@ -18,6 +18,7 @@ Reply to the user in the language they write in. Keep each message short; the us
    - `/video-memory:notes <link>`: saves the transcript and writes a note (main ideas, takeaways, quotes).
    - `/video-memory:transcript <link>`: saves only the transcript.
    - `/video-memory:channel`: saves many transcripts from one YouTube creator (for example the last 2 years), with a progress window.
+   - `/video-memory:watch <playlist link>`: saves the transcript of every video they add to that YouTube playlist from then on, on its own.
    - `/video-memory:ask <question>`: asks across all their saved videos and says who said what, with links.
    - `/video-memory:setup`: runs this setup again, for example to change the folder.
    Add that they can also just paste a link and say what they want, and that after a note they can ask anything about the video.
