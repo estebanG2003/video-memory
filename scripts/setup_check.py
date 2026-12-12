@@ -40,7 +40,7 @@ def main() -> int:
     folder = Path(ap.parse_args().folder).expanduser().resolve()
     folder.mkdir(parents=True, exist_ok=True)
     gpu = has_nvidia()
-    vm_config.save({"folder": str(folder), "gpu": gpu})
+    vm_config.save({**(vm_config.load() or {}), "folder": str(folder), "gpu": gpu})  # keeps watched playlists
     print(f"folder: {folder}\ngpu: {'NVIDIA found' if gpu else 'none, using the processor'}", flush=True)
 
     uv = vm_config.uv_exe()

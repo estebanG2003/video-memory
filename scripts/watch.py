@@ -26,7 +26,7 @@ import shutil
 import subprocess
 import sys
 import traceback
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from xml.sax.saxutils import escape
 
@@ -36,7 +36,9 @@ import vm_config
 
 TASK = "video-memory-watch"
 EVERY = "PT30M"
-MAX_FAILS = 3  # a video that fails this many sweeps (private, deleted, no transcript) is left alone
+# A failed video is retried after these waits (new uploads get captions hours later), then left alone after a week
+RETRY_HOURS = (0.5, 2, 6, 24)
+GIVE_UP = timedelta(days=7)
 HOME = vm_config.CONFIG_PATH.parent
 STATE_PATH, LOG_PATH, LAUNCHER = HOME / "watch-state.json", HOME / "watch.log", HOME / "watch_launch.py"
 _LIST = re.compile(r"[?&]list=([A-Za-z0-9_-]+)")
@@ -46,7 +48,7 @@ PRIVATE_LISTS = {"WL": "Watch Later", "LL": "Liked videos"}
 def playlist_id(link: str) -> str:
     link = (link or "").strip()
     m = _LIST.search(link)
-    if not (m and re.match(r"https?://([a-z0-9-]+\.)?youtube\.com/", link, re.I)):
+    if not (m and re.match(r"https?://(([a-z0-9-]+\.)?youtube\.com|youtu\.be)/", link, re.I)):
         raise ValueError("not a YouTube playlist link")
     pid = m.group(1)
     if pid in PRIVATE_LISTS:
@@ -59,9 +61,26 @@ def playlist_url(pid: str) -> str:
     return f"https://www.youtube.com/playlist?list={pid}"
 
 
-def pick_new(entries: list[dict], folder: Path, fails: dict) -> list[dict]:
-    """Not saved anywhere in the folder (re-cuts included) and not given up on."""
-    return [e for e in entries if not vm_config.saved_youtube(folder, e["id"]) and fails.get(e["id"], 0) < MAX_FAILS]
+def given_up(f: dict, now: datetime) -> bool:
+    return now - datetime.fromisoformat(f["first"]) > GIVE_UP
+
+
+def due(f: dict | None, now: datetime) -> bool:
+    """Never failed, or its wait since the last failure is over and it hasn't been failing for a week."""
+    if not f:
+        return True
+    wait = timedelta(hours=RETRY_HOURS[min(f["n"], len(RETRY_HOURS)) - 1])
+    return not given_up(f, now) and now >= datetime.fromisoformat(f["last"]) + wait
+
+
+def pick_new(entries: list[dict], folder: Path, fails: dict, now: datetime) -> list[dict]:
+    """Not saved anywhere in the folder (re-cuts included) and due for a try."""
+    return [e for e in entries if not vm_config.saved_youtube(folder, e["id"]) and due(fails.get(e["id"]), now)]
+
+
+def rate_limited(e: Exception) -> bool:
+    s = str(e)
+    return "429" in s or "not a bot" in s or "/sorry" in s
 
 
 def load_state() -> dict:
@@ -90,29 +109,38 @@ def save_one(url: str) -> tuple[int, str]:
     return code, (buf.getvalue().strip().splitlines() or [""])[-1]
 
 
-def sweep(cfg: dict, lister=channel.list_videos, save=save_one, log=log) -> int:
-    """One pass over every watched playlist. 0 done, 3 blocked (the next run retries)."""
+def sweep(cfg: dict, lister=channel.list_videos, save=save_one, log=log, reload=vm_config.load, now=datetime.now) -> int:
+    """One pass over every watched playlist. 0 done, 3 blocked (the next run retries).
+    The config is re-read after each pass, so a playlist added while this runs is swept in the same run."""
     folder = vm_config.folder(cfg) / "transcripts"
     state = load_state()
     fails = state.setdefault("fails", {})
+    done = set()
     try:
-        for pl in cfg.get("watch", []):
-            try:
-                _, entries = lister(playlist_url(pl["id"]), name=("title",))
-            except Exception as e:
-                log(f"{pl.get('title') or pl['id']}: could not read the playlist ({_first_line(e)})")
-                continue
-            for e in pick_new(entries, folder, fails):
-                code, last = save(f"https://www.youtube.com/watch?v={e['id']}")
-                if code == 0:
-                    fails.pop(e["id"], None)
-                    log(f"saved {e['id']} {e.get('title') or ''} -> {last}")
-                elif code == 3:
-                    log(f"YouTube is rate-limiting, trying again next run: {last}")
-                    return 3
-                else:
-                    fails[e["id"]] = fails.get(e["id"], 0) + 1
-                    log(f"failed {e['id']} ({fails[e['id']]}/{MAX_FAILS}) {e.get('title') or ''}: {last}")
+        while todo := [p for p in (reload() or cfg).get("watch", []) if p["id"] not in done]:
+            for pl in todo:
+                done.add(pl["id"])
+                try:
+                    _, entries = lister(playlist_url(pl["id"]), name=("title",))
+                except Exception as e:
+                    if rate_limited(e):
+                        log(f"YouTube is rate-limiting, trying again next run: {_first_line(e)}")
+                        return 3
+                    log(f"{pl.get('title') or pl['id']}: could not read the playlist ({_first_line(e)})")
+                    continue
+                for e in pick_new(entries, folder, fails, now()):
+                    code, last = save(f"https://www.youtube.com/watch?v={e['id']}")
+                    if code == 0:
+                        fails.pop(e["id"], None)
+                        log(f"saved {e['id']} {e.get('title') or ''} -> {last}")
+                    elif code == 3:
+                        log(f"YouTube is rate-limiting, trying again next run: {last}")
+                        return 3
+                    else:
+                        t = now().isoformat(timespec="minutes")
+                        f = fails.setdefault(e["id"], {"n": 0, "first": t})
+                        f |= {"n": f["n"] + 1, "last": t}
+                        log(f"failed {e['id']} (try {f['n']}, retrying for up to a week) {e.get('title') or ''}: {last}")
         return 0
     finally:
         state["last_check"] = datetime.now().isoformat(timespec="minutes")
@@ -192,11 +220,20 @@ def cmd_add(cfg: dict, link: str, lister=channel.list_videos) -> int:
         return 1
     watch = [p for p in cfg.get("watch", []) if p["id"] != pid] + [{"id": pid, "title": title}]
     cfg |= {"watch": watch, "watch_script": str(Path(__file__).resolve()), "uvw": uvw_exe()}
+    try:
+        register_task(cfg)  # before saving: a failure leaves the config as it was
+    except (RuntimeError, OSError) as e:
+        print(f"FAILED: {e}")
+        return 1
     vm_config.save(cfg)
-    register_task(cfg)
-    _schtasks("/run", "/tn", TASK)  # first sweep now: saves what's already in the playlist
-    left = len(pick_new(entries, vm_config.folder(cfg) / "transcripts", load_state().get("fails", {})))
-    print(f"WATCHING: {title} · {len(entries)} videos, {left} not saved yet · checked every 30 minutes and at logon")
+    state = load_state()
+    state["fails"] = {}  # adding again is the way to retry videos that were given up on
+    write_state(state)
+    left = len(pick_new(entries, vm_config.folder(cfg) / "transcripts", {}, datetime.now()))
+    # first sweep now; if one is already running, it re-reads the config and picks this playlist up
+    now_note = "" if _schtasks("/run", "/tn", TASK).returncode == 0 else " · the first check starts within 30 minutes"
+    print(f"WATCHING: {title} · {len(entries)} videos, {left} not saved yet · checked every 30 minutes and at logon"
+          + now_note)
     return 0
 
 
@@ -235,7 +272,12 @@ def cmd_status(cfg: dict) -> int:
     except FileNotFoundError:
         print("Recent activity: none yet")
     task = "on" if task_exists() else "MISSING (run add again to recreate it)"
-    print(f"STATUS: {len(watch)} watched · last check {load_state().get('last_check') or 'never'} · scheduled task {task}")
+    state, now = load_state(), datetime.now()
+    fails = state.get("fails", {}).values()
+    gave_up = sum(given_up(f, now) for f in fails)
+    retry = f" · {len(fails) - gave_up} waiting to retry, {gave_up} given up (add the playlist again to retry them)" \
+        if fails else ""
+    print(f"STATUS: {len(watch)} watched · last check {state.get('last_check') or 'never'} · scheduled task {task}{retry}")
     return 0
 
 

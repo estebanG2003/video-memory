@@ -17,7 +17,7 @@ The scripts live two folders up from this skill's base directory, in `scripts/`.
 3. Read the last line of output:
    - `WATCHING: ...`: tell them it's on. Any video they save to that playlist (phone or computer) gets its transcript saved within 30 minutes while this computer is on, or right after they next log in. What's already in the playlist is being saved now. Only transcripts, no notes: they can ask for notes on any video later. It only works on this computer.
    - `STOPPED: ...`: confirm, in plain words.
-   - `STATUS: ...`: summarise the playlists, last check and recent activity in plain words. If the task is MISSING, offer to run add again.
+   - `STATUS: ...`: summarise the playlists, last check and recent activity in plain words. If the task is MISSING, offer to run add again. A video that fails (often a brand-new upload whose captions aren't ready) is retried over the next week; if some were given up on, adding the playlist again retries them.
    - Starts with `NOT_SET_UP` (exit code 2): run the setup skill once. If it ends in `SETUP OK`, run the command one more time. Never run setup twice for one request.
    - `FAILED: ...`: show the message as it is. If it says to set the playlist to Unlisted, explain: in YouTube, open the playlist, tap the three dots or pencil, Privacy, Unlisted.
    - Anything else: show the last line as it is and stop.

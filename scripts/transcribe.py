@@ -92,6 +92,8 @@ def main(argv: list[str]) -> int:
             vid = vm_config.youtube_id(url)
             out = folder / f"youtube-{vid}.txt"
             have = vm_config.saved_youtube(folder, vid)
+            if have and have.parent.name == "recuts":
+                have = have.replace(out)  # asked for by name: back into the folder that ask searches
             if have:
                 print(f"EXISTS: {have}")
                 return 0
